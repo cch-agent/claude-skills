@@ -1,0 +1,8 @@
+#!/bin/sh
+# 啟用 repo 的 git hook；可重複執行，已啟用時不輸出。Claude Code 開 session 時自動跑，其他人 clone 後手動跑一次。
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+if [ "$(git config --get core.hooksPath || true)" != .githooks ]; then
+  git config core.hooksPath .githooks
+  echo "已啟用 commit 檢查（core.hooksPath = .githooks）"
+fi

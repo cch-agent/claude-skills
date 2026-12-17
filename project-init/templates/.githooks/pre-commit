@@ -1,0 +1,4 @@
+#!/bin/sh
+# 清掉 git 設的 GIT_DIR 等變數，免得測試建的暫存 repo 寫進真正的 repo。
+unset $(git rev-parse --local-env-vars)
+exec scripts/verify
