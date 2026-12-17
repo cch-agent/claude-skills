@@ -70,6 +70,12 @@ branch: feat/a              # 認領分支；未認領留空
 
 完成條件：`node ~/.claude/skills/doc-index/scripts/doc-index.mjs work context/work --check` exit 0。
 
+## 檢查 progress.md
+
+`node ~/.claude/skills/doc-index/scripts/doc-index.mjs progress context/progress.md`：有 `<!-- work:start/end -->` 標記、「## 現行決策」節出現完工字樣或超過 30 條、全檔超過 150 行時 exit 1。
+
+全域 hook：`~/.claude/settings.json` 的 PostToolUse（Edit|Write|MultiEdit）執行 `node ~/.claude/skills/doc-index/hooks/progress-guard.mjs`，改到 `context/progress.md` 就跑上述檢查，不通過時把原因回給 agent。hook 只在本機生效：和別人共用的 repo 要把同樣的檢查放進 repo 的 verify 或 CI。
+
 ## 歸檔 progress.md
 
 只適用沒有 `context/work/` 的專案。`context/progress.md` 約 150 行以上時：

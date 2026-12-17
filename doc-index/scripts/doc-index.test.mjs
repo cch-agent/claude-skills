@@ -104,3 +104,68 @@ test('usage 含 work，不含 status', () => {
   assert.ok(r.err.includes('work <dir> [--check]'));
   assert.ok(!r.err.includes('status'));
 });
+
+const PROG = 'context/progress.md';
+const prog = (content) => {
+  const root = project({ [PROG]: content });
+  return run(root, 'progress', PROG);
+};
+
+test('progress：合格檔通過', () => {
+  const r = prog('# P\n\n## 現行決策\n- a\n- b\n\n## 其他\n- 已部署的東西放這裡不算\n');
+  assert.equal(r.code, 0);
+  assert.equal(r.out, `${PROG}：通過\n`);
+});
+
+test('progress：--check 行為相同', () => {
+  const root = project({ [PROG]: '<!-- work:end -->\n' });
+  assert.equal(run(root, 'progress', PROG, '--check').code, 1);
+});
+
+test('progress：work 標記整行違規，帶行號', () => {
+  for (const m of ['<!-- work:start -->', '<!-- work:end -->']) {
+    const r = prog(`# P\n${m}\n`);
+    assert.equal(r.code, 1);
+    assert.match(r.err, new RegExp(`^${PROG}:2：`));
+    assert.match(r.err, /work context\/work/);
+  }
+  assert.equal(prog('文字 <!-- work:start --> 文字\n').code, 0);
+});
+
+test('progress：現行決策節的完工字眼違規', () => {
+  for (const w of ['已合併到 main', '已部署', '已推 main', '已上線']) {
+    const r = prog(`# P\n## 現行決策\n- x ${w}\n`);
+    assert.equal(r.code, 1, w);
+    assert.match(r.err, /:3：/);
+  }
+});
+
+test('progress：現行決策節 - 行 30 條通過、31 條違規', () => {
+  const body = (n) => `## 現行決策\n${Array.from({ length: n }, (_, i) => `- d${i}`).join('\n')}\n## 下一節\n- 1\n`;
+  assert.equal(prog(body(30)).code, 0);
+  const r = prog(body(31));
+  assert.equal(r.code, 1);
+  assert.match(r.err, /:1：.*31 條/);
+});
+
+test('progress：150 行通過、151 行違規並提示歸檔', () => {
+  const lines = (n) => Array.from({ length: n }, (_, i) => `l${i}`).join('\n') + '\n';
+  assert.equal(prog(lines(150)).code, 0);
+  const r = prog(lines(151));
+  assert.equal(r.code, 1);
+  assert.match(r.err, /歸檔 progress\.md/);
+  assert.match(r.err, /完工不寫在 progress\.md/);
+});
+
+test('progress：CRLF 同樣判斷', () => {
+  const r = prog('# P\r\n<!-- work:start -->\r\n## 現行決策\r\n- 已上線\r\n');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /:2：/);
+  assert.match(r.err, /:4：/);
+  assert.equal(prog('# P\r\n## 現行決策\r\n- a\r\n').code, 0);
+});
+
+test('progress：檔案不存在 exit 2', () => {
+  const root = project();
+  assert.equal(run(root, 'progress', PROG).code, 2);
+});

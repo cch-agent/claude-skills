@@ -13,6 +13,11 @@
 //     summary 缺漏或超過 60 字、status 不是 todo／doing／blocked 會在 stderr 警告；
 //     加 --check 時有警告即 exit 1。
 //
+//   doc-index.mjs progress <file> [--check]
+//     檢查 context/progress.md 沒被完工紀錄撐大（--check 行為相同）：
+//     整行 work:start／work:end 標記、「## 現行決策」節出現完工字眼或超過 30 條 `- `、全檔超過 150 行
+//     都算違規；每條印到 stderr（<file>:<行號>：<訊息>），有違規 exit 1，否則印「<file>：通過」。
+//
 // --check：adr、toc 只比對不寫檔，索引過期時 exit 1；work 有警告時 exit 1。
 // exit code：0 正常；1 --check 發現索引過期；2 錯誤（參數、檔案、標記、frontmatter 格式）。
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
@@ -198,10 +203,48 @@ function workRows(dir) {
   return { rows, warned };
 }
 
+const PROGRESS_MAX_LINES = 150;
+const DECISION_MAX_ITEMS = 30;
+const DONE_WORDS = ['已合併到 main', '已部署', '已推 main', '已上線'];
+
+/** 回傳違規清單 [{ line, msg }]。 */
+function progressViolations(text) {
+  const lines = norm(text).split('\n');
+  if (lines.length && lines[lines.length - 1] === '') lines.pop();
+  const out = [];
+  lines.forEach((l, i) => {
+    const t = l.trim();
+    if (t === '<!-- work:start -->' || t === '<!-- work:end -->') {
+      out.push({ line: i + 1, msg: `不要放 ${t}；進行中清單改用 doc-index.mjs work context/work 現場印出` });
+    }
+  });
+  const start = lines.findIndex((l) => /^##\s+現行決策\s*$/.test(l));
+  if (start >= 0) {
+    let end = lines.findIndex((l, i) => i > start && /^##\s/.test(l));
+    if (end < 0) end = lines.length;
+    let items = 0;
+    for (let i = start + 1; i < end; i++) {
+      const hit = DONE_WORDS.find((w) => lines[i].includes(w));
+      if (hit) out.push({ line: i + 1, msg: `「現行決策」不記完工（含「${hit}」）；完工記在 tracker 或 git log` });
+      if (lines[i].startsWith('- ')) items++;
+    }
+    if (items > DECISION_MAX_ITEMS) {
+      out.push({ line: start + 1, msg: `「現行決策」有 ${items} 條，超過 ${DECISION_MAX_ITEMS} 條；已失效的刪除、已寫成 ADR 的改成一行加連結` });
+    }
+  }
+  if (lines.length > PROGRESS_MAX_LINES) {
+    out.push({
+      line: PROGRESS_MAX_LINES + 1,
+      msg: `全檔 ${lines.length} 行，超過 ${PROGRESS_MAX_LINES} 行；請在這個任務結束前，照 doc-index「歸檔 progress.md」把已完成段落搬到 progress-archive.md。完工不寫在 progress.md`
+    });
+  }
+  return out;
+}
+
 function main() {
   const argv = process.argv.slice(2);
   const [cmd, ...rest] = argv;
-  const usage = `用法：${basename(process.argv[1])} adr [dir] [--check] | toc <file> [--check] | work <dir> [--check]`;
+  const usage = `用法：${basename(process.argv[1])} adr [dir] [--check] | toc <file> [--check] | work <dir> [--check] | progress <file> [--check]`;
   const check = rest.includes('--check');
   const flags = rest.filter((a) => a.startsWith('-') && a !== '--check');
   if (flags.length) fail(`未知的參數：${flags.join(' ')}\n${usage}`);
@@ -235,6 +278,15 @@ function main() {
     const { rows, warned } = workRows(args[0]);
     console.log(rows.length ? rows.join('\n') : '（沒有進行中項目）');
     if (check && warned) process.exit(1);
+  } else if (cmd === 'progress') {
+    if (args.length < 1) fail(`缺少檔案參數\n${usage}`);
+    if (args.length > 1) fail(`多餘的參數：${args.slice(1).join(' ')}\n${usage}`);
+    const vs = progressViolations(readText(args[0]));
+    if (vs.length) {
+      for (const v of vs) console.error(`${args[0]}:${v.line}：${v.msg}`);
+      process.exit(1);
+    }
+    console.log(`${args[0]}：通過`);
   } else {
     fail(usage);
   }
