@@ -10,12 +10,13 @@
 //   doc-index.mjs work <dir> [--check]
 //     讀 dir（context/work）底下每份 *.md 的 frontmatter（status、branch、summary），
 //     依檔名排序，每份一行印到 stdout；不寫任何檔案（progress.md 不由工具改寫）。
+//     「## 目前狀態與下一步」節有開頭是日期的條目或「更正」時警告。
 //     summary 缺漏或超過 60 字、status 不是 todo／doing／blocked 會在 stderr 警告；
 //     加 --check 時有警告即 exit 1。
 //
 //   doc-index.mjs progress <file> [--check]
 //     檢查 context/progress.md 沒被完工紀錄撐大（--check 行為相同）：
-//     整行 work:start／work:end 標記、「## 現行決策」節出現完工字眼或超過 30 條 `- `、全檔超過 150 行
+//     整行 work:start／work:end 標記、「## 現行決策」節出現完工字眼、條目帶推翻註記或超過 30 條 `- `、全檔超過 150 行
 //     都算違規；每條印到 stderr（<file>:<行號>：<訊息>），有違規 exit 1，否則印「<file>：通過」。
 //
 // --check：adr、toc 只比對不寫檔，索引過期時 exit 1；work 有警告時 exit 1。
@@ -171,6 +172,22 @@ function withToc(raw) {
 
 const WORK_STATUS = ['todo', 'doing', 'blocked'];
 
+const WORK_STATUS_HEADING = '## 目前狀態與下一步';
+
+/** 「目前狀態與下一步」節中，開頭是日期的條目或含「更正」的行號（圍欄內不算）。 */
+function statusLogLines(text) {
+  const lines = text.split('\n');
+  const fence = fenceMask(lines);
+  const out = [];
+  let inStatus = false;
+  lines.forEach((l, i) => {
+    if (fence[i]) return;
+    if (l.startsWith('## ')) inStatus = l.trim() === WORK_STATUS_HEADING;
+    else if (inStatus && (/^\s*[-*]\s*(\(|（)?\d{4}-\d{2}-\d{2}/.test(l) || l.includes('更正'))) out.push(i + 1);
+  });
+  return out;
+}
+
 /** 回傳 { rows, warned }：每份 work 檔一行；警告印到 stderr。 */
 function workRows(dir) {
   let names;
@@ -190,7 +207,11 @@ function workRows(dir) {
     .filter((f) => f.endsWith('.md'))
     .sort()
     .map((f) => {
-      const { meta } = frontmatter(norm(readText(join(dir, f))), f);
+      const text = norm(readText(join(dir, f)));
+      const { meta } = frontmatter(text, f);
+      for (const n of statusLogLines(text)) {
+        warn(`${f}:${n} 的「目前狀態與下一步」有帶日期的條目或「更正」；這節每次整節改寫，紀錄寫在「部署與驗證紀錄」節`);
+      }
       if (!meta.summary) warn(`${f} 缺少 summary`);
       else if ([...meta.summary].length > 60) warn(`${f} 的 summary 超過 60 字`);
       if (!WORK_STATUS.includes(meta.status ?? '')) {
@@ -206,6 +227,7 @@ function workRows(dir) {
 const PROGRESS_MAX_LINES = 150;
 const DECISION_MAX_ITEMS = 30;
 const DONE_WORDS = ['已合併到 main', '已部署', '已推 main', '已上線'];
+const SUPERSEDE_WORDS = ['已由', '已改為', '已改成', '更正'];
 
 /** 回傳違規清單 [{ line, msg }]。 */
 function progressViolations(text) {
@@ -226,6 +248,8 @@ function progressViolations(text) {
     for (let i = start + 1; i < end; i++) {
       const hit = DONE_WORDS.find((w) => lines[i].includes(w));
       if (hit) out.push({ line: i + 1, msg: `「現行決策」不記完工（含「${hit}」）；完工記在 tracker 或 git log` });
+      const sw = lines[i].startsWith('- ') && SUPERSEDE_WORDS.find((w) => lines[i].includes(w));
+      if (sw) out.push({ line: i + 1, msg: `「現行決策」不加推翻註記（含「${sw}」）；把這行改寫成現在的規則或刪掉，舊版本看 git` });
       if (lines[i].startsWith('- ')) items++;
     }
     if (items > DECISION_MAX_ITEMS) {

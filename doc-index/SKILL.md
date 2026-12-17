@@ -61,10 +61,11 @@ branch: feat/a              # 認領分支；未認領留空
 ```
 
 - 內容只放：目前狀態與下一步、實作中的決定、部署與驗證紀錄、待確認事項。
+- 「## 目前狀態與下一步」只寫現在卡在哪、下一步做什麼，每次整節改寫；不追加帶日期的條目，落空的預期直接刪、不寫「更正」，舊內容看 `git log -p`。部署、驗證、retro 寫在「部署與驗證紀錄」節，只追加。
 - 需求簡報、規格、工作單只放連結。
 - 診斷、retro 等無規格的工作也開 work 檔。
 - `branch` 欄位即認領，取代 draft PR 認領；別的 session 已認領（`branch` 有值）的 work 檔不碰。
-- 列清單：`node ~/.claude/skills/doc-index/scripts/doc-index.mjs work context/work`，只印到 stdout，不寫任何檔案；summary 缺漏、超過 60 字、status 不合法會警告。
+- 列清單：`node ~/.claude/skills/doc-index/scripts/doc-index.mjs work context/work`，只印到 stdout，不寫任何檔案；summary 缺漏、超過 60 字、status 不合法、狀態節有帶日期的條目或「更正」會警告。
 - 結案前，專案的工作單若有狀態行，先確認這個項目的每張單都是 done；不是就不結案。
 - 結案時把 work 檔原文搬到 `context/progress-archive.md` 最上面（沿用「歸檔 progress.md」的分節與目錄規則），搬完刪除 work 檔，更新目錄。progress.md 不動。
 
@@ -72,7 +73,7 @@ branch: feat/a              # 認領分支；未認領留空
 
 ## 檢查 progress.md
 
-`node ~/.claude/skills/doc-index/scripts/doc-index.mjs progress context/progress.md`：有 `<!-- work:start/end -->` 標記、「## 現行決策」節出現完工字樣或超過 30 條、全檔超過 150 行時 exit 1。
+`node ~/.claude/skills/doc-index/scripts/doc-index.mjs progress context/progress.md`：有 `<!-- work:start/end -->` 標記、「## 現行決策」節出現完工字樣、條目帶推翻註記（已由、已改為、已改成、更正）或超過 30 條、全檔超過 150 行時 exit 1。
 
 全域 hook：`~/.claude/settings.json` 的 PostToolUse（Edit|Write|MultiEdit）執行 `node ~/.claude/skills/doc-index/hooks/progress-guard.mjs`，改到 `context/progress.md` 就跑上述檢查，不通過時把原因回給 agent。hook 只在本機生效：和別人共用的 repo 要把同樣的檢查放進 repo 的 verify 或 CI。
 

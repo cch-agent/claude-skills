@@ -78,6 +78,18 @@ test('work --check：有警告 exit 1，沒有 exit 0', () => {
   assert.equal(run(mk({ status: 'blocked', summary: 'A' }), ...WORK, '--check').code, 0);
 });
 
+test('work：狀態節的日期條目與「更正」警告並帶行號；其他節與圍欄內不算', () => {
+  const head = wf({ status: 'doing', summary: 'A' }).replace('內文\n', '');
+  const bad = head + ['## 目前狀態與下一步', '- 已部署。', '- 2026-12-10：完成', '- （2026-12-11）看線上', '- 更正：預期錯了', '```', '- 2026-12-12 範例', '```', '## 部署與驗證紀錄', '- 2026-12-10：CI 成功，更正版本'].join('\n') + '\n';
+  let r = run(project({ 'context/work/a.md': bad }), ...WORK, '--check');
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.err.match(/a\.md:\d+/g), ['a.md:7', 'a.md:8', 'a.md:9']);
+  const good = head + '## 目前狀態與下一步\n- 已部署。\n- 下一步：結案。\n## 部署與驗證紀錄\n- 2026-12-10：CI 成功\n';
+  r = run(project({ 'context/work/a.md': good }), ...WORK, '--check');
+  assert.equal(r.code, 0);
+  assert.equal(r.err, '');
+});
+
 test('work：branch 留空印 -', () => {
   const root = project({ 'context/work/a.md': '---\nstatus: todo\nbranch:\nsummary: A\n---\n' });
   const r = run(root, ...WORK);
@@ -138,6 +150,15 @@ test('progress：現行決策節的完工字眼違規', () => {
     assert.equal(r.code, 1, w);
     assert.match(r.err, /:3：/);
   }
+});
+
+test('progress：現行決策條目帶推翻註記違規；節首說明行與「取代」不算', () => {
+  for (const w of ['已由', '已改為', '已改成', '更正']) {
+    const r = prog(`# P\n## 現行決策\n- x ${w} y\n`);
+    assert.equal(r.code, 1, w);
+    assert.match(r.err, /:3：.*推翻註記/);
+  }
+  assert.equal(prog('# P\n## 現行決策\n說明：不加「已改為」註記\n- 新 ADR 取代 ADR 0001\n').code, 0);
 });
 
 test('progress：現行決策節 - 行 30 條通過、31 條違規', () => {
